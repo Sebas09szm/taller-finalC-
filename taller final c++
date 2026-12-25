@@ -1,0 +1,420 @@
+/*
+	Proyecto Final - Programación Orientada a Objetos
+	Sistema bancario por consola
+	Herencia: CuentaAhorros y CuentaCorriente SON UNA Cuenta.
+*/
+
+#include <iostream>
+#include <string>
+#include <iomanip>
+using namespace std;
+
+// ===== Cuenta (clase base) =====
+class Cuenta {
+private:
+	float saldo;
+
+protected:
+	string tipo;
+	float cupo;           // sobregiro permitido
+	string movimientos;   // historial para el extracto
+
+public:
+	Cuenta() {
+		tipo = "";
+		saldo = 0;
+		cupo = 0;
+		movimientos = "";
+	}
+
+	Cuenta(float s) {
+		tipo = "";
+		saldo = s;
+		cupo = 0;
+		movimientos = "Saldo inicial: " + to_string((int)s) + "\n";
+	}
+
+	string getTipo() const { return tipo; }
+	float getSaldo() const { return saldo; }
+	float getDisponible() const { return saldo + cupo; }
+	string getMovimientos() const { return movimientos; }
+
+	void depositar(float monto, const string& concepto) {
+		saldo += monto;
+		movimientos += "+ " + to_string((int)monto) + "  " + concepto + "\n";
+	}
+
+	bool retirar(float monto, const string& concepto) {
+		if (monto <= 0 || monto > getDisponible()) {
+			return false;
+		}
+		saldo -= monto;
+		movimientos += "- " + to_string((int)monto) + "  " + concepto + "\n";
+		return true;
+	}
+};
+
+// ===== CuentaAhorros: no permite sobregiro y gana intereses =====
+class CuentaAhorros : public Cuenta {
+public:
+	CuentaAhorros() : Cuenta(0) {
+		tipo = "Ahorros";
+		cupo = 0;
+	}
+
+	CuentaAhorros(float s) : Cuenta(s) {
+		tipo = "Ahorros";
+		cupo = 0;
+	}
+
+	void abonarIntereses() {
+		float interes = getSaldo() * 0.01;   // 1%
+		if (interes > 0) {
+			depositar(interes, "Intereses");
+		}
+	}
+};
+
+// ===== CuentaCorriente: permite sobregiro hasta el cupo =====
+class CuentaCorriente : public Cuenta {
+public:
+	CuentaCorriente() : Cuenta(0) {
+		tipo = "Corriente";
+		cupo = 200000;
+	}
+
+	CuentaCorriente(float s) : Cuenta(s) {
+		tipo = "Corriente";
+		cupo = 200000;
+	}
+};
+
+// ===== Usuario (clase base) =====
+class Usuario {
+private:
+	string clave;
+
+protected:
+	string nombre;
+	string usuario;
+
+public:
+	Usuario() {}
+
+	Usuario(const string& n, const string& u, const string& c) {
+		nombre = n;
+		usuario = u;
+		clave = c;
+	}
+
+	string getNombre() const { return nombre; }
+	string getUsuario() const { return usuario; }
+	bool validarClave(const string& c) const { return clave == c; }
+};
+
+// ===== Cliente ES UN Usuario y TIENE dos cuentas =====
+class Cliente : public Usuario {
+private:
+	CuentaAhorros ahorros;
+	CuentaCorriente corriente;
+
+public:
+	Cliente() {}
+
+	Cliente(const string& n, const string& u, const string& c, float saldoAhorros, float saldoCorriente)
+		: Usuario(n, u, c) {
+		ahorros = CuentaAhorros(saldoAhorros);
+		corriente = CuentaCorriente(saldoCorriente);
+	}
+
+	CuentaAhorros& getAhorros() { return ahorros; }
+	CuentaCorriente& getCorriente() { return corriente; }
+
+	// 1 = ahorros, 2 = corriente
+	Cuenta& getCuenta(int numero) {
+		if (numero == 1) {
+			return ahorros;
+		}
+		return corriente;
+	}
+};
+
+// ===== Menu del cliente (cli es quien inicio sesion, otro es el otro cliente) =====
+void menuCliente(Cliente& cli, Cliente& otro) {
+
+	float topeTransaccion = 1000000;   // maximo por transferencia o pago
+	int op = -1;
+
+	while (op != 0) {
+
+		cout << "\n===== MENU CLIENTE: " << cli.getNombre() << " =====\n";
+		cout << "1. Ver saldos\n";
+		cout << "2. Transferir entre mis cuentas\n";
+		cout << "3. Transferir a otro cliente\n";
+		cout << "4. Pagar un servicio\n";
+		cout << "5. Ver extracto\n";
+		cout << "6. Abonar intereses (ahorros)\n";
+		cout << "0. Cerrar sesion\n";
+		cout << "Opcion: ";
+		cin >> op;
+		if (cin.fail()) {
+			cin.clear();
+			cin.ignore(1000, '\n');
+			op = -1;
+			cout << "Error: escriba un numero\n";
+		}
+
+		if (op == 1) {
+
+			cout << "Ahorros   -> Saldo: " << cli.getAhorros().getSaldo()
+				 << " | Disponible: " << cli.getAhorros().getDisponible() << "\n";
+			cout << "Corriente -> Saldo: " << cli.getCorriente().getSaldo()
+				 << " | Disponible: " << cli.getCorriente().getDisponible() << "\n";
+
+		} else if (op == 2) {
+
+			int origen;
+			float monto;
+
+			cout << "Cuenta origen (1 Ahorros, 2 Corriente): ";
+			cin >> origen;
+			cout << "Monto: ";
+			cin >> monto;
+
+			// Verificar los datos
+			if (monto > topeTransaccion) {
+
+				cout << "Error: el maximo por transaccion es " << topeTransaccion << "\n";
+
+			} else if ((origen != 1 && origen != 2) ||
+					!cli.getCuenta(origen).retirar(monto, "Transferencia entre mis cuentas")) {
+
+				cout << "Error: los datos ingresados no son validos\n";
+
+			} else {
+
+				// La otra cuenta recibe el dinero (si origen es 1, destino es 2)
+				cli.getCuenta(3 - origen).depositar(monto, "Transferencia entre mis cuentas");
+				cout << "Transferencia exitosa\n";
+			}
+
+		} else if (op == 3) {
+
+			int origen;
+			string buscado;
+			float monto;
+
+			cout << "Cuenta origen (1 Ahorros, 2 Corriente): ";
+			cin >> origen;
+			cout << "Usuario del destinatario: ";
+			cin >> buscado;
+			cout << "Monto: ";
+			cin >> monto;
+
+			// Verificar los datos
+			if (monto > topeTransaccion) {
+
+				cout << "Error: el maximo por transaccion es " << topeTransaccion << "\n";
+
+			} else if ((origen != 1 && origen != 2) || buscado != otro.getUsuario() ||
+					!cli.getCuenta(origen).retirar(monto, "Transferencia a " + buscado)) {
+
+				cout << "Error: los datos ingresados no son validos\n";
+
+			} else {
+
+				otro.getAhorros().depositar(monto, "Transferencia de " + cli.getUsuario());
+				cout << "Transferencia exitosa\n";
+			}
+
+		} else if (op == 4) {
+
+			int cuenta;
+			float valor;
+
+			cout << "Pagar desde (1 Ahorros, 2 Corriente): ";
+			cin >> cuenta;
+			cout << "Valor del servicio a pagar: ";
+			cin >> valor;
+
+			// Verificar los datos
+			if (valor > topeTransaccion) {
+
+				cout << "Error: el maximo por transaccion es " << topeTransaccion << "\n";
+
+			} else if ((cuenta != 1 && cuenta != 2) ||
+					!cli.getCuenta(cuenta).retirar(valor, "Pago de servicio")) {
+
+				cout << "Error: los datos ingresados no son validos\n";
+
+			} else {
+
+				cout << "Pago realizado\n";
+			}
+
+		} else if (op == 5) {
+
+			int cuenta;
+
+			cout << "Extracto de (1 Ahorros, 2 Corriente): ";
+			cin >> cuenta;
+
+			if (cuenta != 1 && cuenta != 2) {
+
+				cout << "Error: cuenta no valida\n";
+
+			} else {
+
+				cout << "\n===== EXTRACTO " << cli.getCuenta(cuenta).getTipo() << " =====\n";
+				cout << cli.getCuenta(cuenta).getMovimientos();
+				cout << "Saldo actual: " << cli.getCuenta(cuenta).getSaldo() << "\n";
+			}
+
+		} else if (op == 6) {
+
+			cli.getAhorros().abonarIntereses();
+			cout << "Intereses abonados a la cuenta de ahorros\n";
+
+		}
+	}
+}
+
+// ===== Banco: muestra el constructor y el destructor =====
+class Banco {
+private:
+	string nombre;
+
+public:
+	// Constructor: se ejecuta solo cuando se crea el objeto
+	Banco(const string& n) {
+		nombre = n;
+		cout << "Se abrio el banco " << nombre << "\n";
+	}
+
+	// Destructor: se ejecuta solo cuando el objeto se elimina (al terminar el programa)
+	~Banco() {
+		cout << "Se cerro el banco " << nombre << ". Hasta pronto\n";
+	}
+
+	string getNombre() const { return nombre; }
+};
+
+// ===== Programa principal =====
+int main() {
+
+	cout << fixed << setprecision(0);   // muestra los montos completos
+
+	Banco banco("TU BANCO");
+	Usuario admin("Administrador", "admin", "admin123");
+	Cliente cliente1, cliente2;   // el banco maneja 2 clientes
+	int cantidad = 0;
+	int opcion = -1;
+
+	while (opcion != 0) {
+
+		cout << "\n===== " << banco.getNombre() << " =====\n";
+		cout << "1. Iniciar sesion en tu banco (clientes)\n";
+		cout << "2. Ingresar al panel del banco (administrador)\n";
+		cout << "0. Salir\n";
+		cout << "Opcion: ";
+		cin >> opcion;
+		if (cin.fail()) {
+			cin.clear();
+			cin.ignore(1000, '\n');
+			opcion = -1;
+			cout << "Error: escriba un numero\n";
+		}
+
+		// ===== Entrada de los clientes =====
+		if (opcion == 1) {
+
+			string usuario, clave;
+
+			cout << "\n===== INICIAR SESION EN TU BANCO =====\n";
+			cout << "Usuario: ";
+			cin >> usuario;
+			cout << "Clave: ";
+			cin >> clave;
+
+			if (usuario == cliente1.getUsuario() && cliente1.validarClave(clave)) {
+
+				menuCliente(cliente1, cliente2);
+
+			} else if (usuario == cliente2.getUsuario() && cliente2.validarClave(clave)) {
+
+				menuCliente(cliente2, cliente1);
+
+			} else if (cantidad == 0) {
+
+				cout << "Error: aun no hay clientes. El administrador debe crearlos primero\n";
+
+			} else {
+
+				cout << "Error: usuario o clave incorrectos\n";
+			}
+
+		// ===== Entrada del administrador =====
+		} else if (opcion == 2) {
+
+			string usuario, clave;
+
+			cout << "\n===== PANEL DEL BANCO (ADMINISTRADOR) =====\n";
+			cout << "Usuario: ";
+			cin >> usuario;
+			cout << "Clave: ";
+			cin >> clave;
+
+			if (usuario == admin.getUsuario() && admin.validarClave(clave)) {
+
+				string nombre, nuevoUsuario, nuevaClave;
+				float saldoAhorros, saldoCorriente;
+
+				cout << "\n===== CREAR CLIENTE =====\n";
+				cout << "Nombre (sin espacios): ";
+				cin >> nombre;
+				cout << "Usuario (sin espacios): ";
+				cin >> nuevoUsuario;
+				cout << "Clave (sin espacios): ";
+				cin >> nuevaClave;
+				cout << "Saldo inicial cuenta de ahorros: ";
+				cin >> saldoAhorros;
+				cout << "Saldo inicial cuenta corriente: ";
+				cin >> saldoCorriente;
+
+				// Verificar los datos
+				if (cantidad >= 2) {
+
+					cout << "Error: el banco ya tiene 2 clientes\n";
+
+				} else if (saldoAhorros > 100000000 || saldoCorriente > 100000000) {
+
+					cout << "Error: el saldo inicial maximo es 100000000\n";
+
+				} else if (nuevoUsuario == admin.getUsuario() ||
+						   nuevoUsuario == cliente1.getUsuario() ||
+						   nuevoUsuario == cliente2.getUsuario() ||
+						   saldoAhorros < 0 || saldoCorriente < 0) {
+
+					cout << "Error: los datos ingresados no son validos\n";
+
+				} else {
+
+					if (cantidad == 0) {
+						cliente1 = Cliente(nombre, nuevoUsuario, nuevaClave, saldoAhorros, saldoCorriente);
+					} else {
+						cliente2 = Cliente(nombre, nuevoUsuario, nuevaClave, saldoAhorros, saldoCorriente);
+					}
+
+					cantidad++;
+					cout << "Cliente creado con cuenta de ahorros y cuenta corriente\n";
+				}
+
+			} else {
+
+				cout << "Error: usuario o clave de administrador incorrectos\n";
+			}
+		}
+	}
+
+	return 0;
+}
